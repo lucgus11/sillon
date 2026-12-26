@@ -6,7 +6,7 @@
  */
 import type { Clip, Project } from '../model/types';
 
-export interface EffectParam { id: string; label: string; min: number; max: number; step: number; default: number; unit?: string }
+export interface EffectParam { id: string; label: string; min: number; max: number; step: number; default: number; unit?: string; /** liste de choix : la valeur est l'index */ options?: string[] }
 
 export interface EffectNode {
   input: AudioNode;
@@ -19,6 +19,12 @@ export interface EffectPlugin {
   id: string;
   name: string;
   params: EffectParam[];
+  /** Chargement préalable (AudioWorklet...), une fois par contexte audio. */
+  prepare?(ctx: BaseAudioContext): Promise<void>;
+  /** Retard introduit, en secondes : les autres pistes sont alignées dessus. */
+  latency?(sampleRate: number): number;
+  /** Durée de la traîne sonore à conserver à l'export, en secondes. */
+  tail?: number;
   /** Doit fonctionner avec un AudioContext comme avec un OfflineAudioContext (export). */
   create(ctx: BaseAudioContext): EffectNode;
 }

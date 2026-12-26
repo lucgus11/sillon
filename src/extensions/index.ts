@@ -1,5 +1,6 @@
 import { eq3 } from './eq3';
 import { registerEffect } from './registry';
+import { autotune, compressor, delay, filter, gate, reverb } from './voice/effects';
 
-registerEffect(eq3);
-// Étapes suivantes : registerEffect(reverb) ... ; registerTool(monOutil)
+[autotune, gate, filter, eq3, compressor, delay, reverb].forEach(registerEffect);
+// Étape 3 : effets guitare / basse. Outils automatiques : registerTool(monOutil)
