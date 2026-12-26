@@ -30,11 +30,13 @@ npm run build
 
 Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 
-## Fonctions (étapes 1 et 2)
+## Fonctions (étapes 1 à 3)
 
 - Pistes voix/audio, instrument et batterie ; volume, panoramique, muet, solo
 - Effets : autotune, anti-bruit, filtre, égaliseur 3 bandes, compresseur, delay, réverbe, préréglages voix
   (non destructifs : la prise d’origine reste intacte)
+- Guitare / basse : amplis (clair, crunch, saturé, basse), saturation, chorus / flanger, phaser, trémolo,
+  préréglages, écoute en direct et accordeur
 - Enregistrement micro / carte son et MIDI, décompte, métronome, réglage de calage
 - Clips : déplacer, rogner, couper, dupliquer, fondus, annuler / rétablir
 - Piano roll, grille de batterie, clavier à l'écran, clavier d'ordinateur, clavier MIDI USB
@@ -66,7 +68,7 @@ Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 
 1. ~~Base, MIDI, batterie~~
 2. ~~Voix : compresseur, réverbe, delay, correction de justesse~~
-3. Guitare et basse : amplis, pédales
+3. ~~Guitare et basse : amplis, pédales~~
 4. Reste des fonctions d'un studio en ligne (boucles, automation, banques de sons…)
 
 ## Ajouter un effet ou un outil automatique
