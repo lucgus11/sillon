@@ -6,10 +6,19 @@ import { playDrum } from './drums';
 import { playSynth, type Voice } from './instruments';
 
 export interface Strip {
-  input: GainNode; fader: GainNode; panner: StereoPannerNode; analyser: AnalyserNode;
-  chain: { id: string; node: EffectNode }[]; chainKey: string;
+  input: GainNode; fader: GainNode; align: DelayNode; panner: StereoPannerNode; analyser: AnalyserNode;
+  chain: { id: string; node: EffectNode; latency: number }[]; chainKey: string;
 }
-export interface Mixer { master: GainNode; analyser: AnalyserNode; strips: Map<string, Strip> }
+export interface Mixer { master: GainNode; analyser: AnalyserNode; strips: Map<string, Strip>; /** retard commun dû aux effets, en secondes */ latency: number }
+
+const ready = new WeakMap<BaseAudioContext, Set<string>>();
+
+/** Charge ce dont les effets ont besoin ; un effet non prêt est simplement contourné. */
+export async function prepareEffects(ctx: BaseAudioContext): Promise<void> {
+  const done = ready.get(ctx) ?? new Set<string>();
+  ready.set(ctx, done);
+  await Promise.all([...effects.values()].map(async (p) => { await p.prepare?.(ctx); done.add(p.id); }));
+}
 
 export function createMixer(ctx: BaseAudioContext): Mixer {
   const master = new GainNode(ctx);
@@ -17,7 +26,7 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   const limiter = new DynamicsCompressorNode(ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.12 });
   const analyser = new AnalyserNode(ctx, { fftSize: 512 });
   master.connect(limiter).connect(analyser).connect(ctx.destination);
-  return { master, analyser, strips: new Map() };
+  return { master, analyser, strips: new Map(), latency: 0 };
 }
 
 export const audible = (t: Track, anySolo: boolean) => !t.mute && (!anySolo || t.solo);
@@ -36,16 +45,20 @@ export function syncMixer(ctx: BaseAudioContext, mixer: Mixer, p: Project): void
     if (!s) {
       const input = new GainNode(ctx), fader = new GainNode(ctx), panner = new StereoPannerNode(ctx);
       const analyser = new AnalyserNode(ctx, { fftSize: 512 });
-      fader.connect(panner).connect(analyser).connect(mixer.master);
-      s = { input, fader, panner, analyser, chain: [], chainKey: '-' };
+      const align = new DelayNode(ctx, { maxDelayTime: 1 });
+      fader.connect(align).connect(panner).connect(analyser).connect(mixer.master);
+      s = { input, fader, align, panner, analyser, chain: [], chainKey: '-' };
       mixer.strips.set(t.id, s);
     }
-    const active = t.effects.filter((e) => e.enabled && effects.has(e.type));
+    const active = t.effects.filter((e) => e.enabled && effects.has(e.type) && (!effects.get(e.type)!.prepare || ready.get(ctx)?.has(e.type)));
     const key = active.map((e) => e.id).join();
     if (key !== s.chainKey) {
       s.input.disconnect();
       s.chain.forEach((e) => { e.node.output.disconnect(); e.node.dispose?.(); });
-      s.chain = active.map((e) => ({ id: e.id, node: effects.get(e.type)!.create(ctx) }));
+      s.chain = active.map((e) => {
+        const plugin = effects.get(e.type)!;
+        return { id: e.id, node: plugin.create(ctx), latency: plugin.latency?.(ctx.sampleRate) ?? 0 };
+      });
       let tail: AudioNode = s.input;
       for (const e of s.chain) { tail.connect(e.node.input); tail = e.node.output; }
       tail.connect(s.fader);
@@ -57,6 +70,10 @@ export function syncMixer(ctx: BaseAudioContext, mixer: Mixer, p: Project): void
     s.fader.gain.value = audible(t, anySolo) ? t.volume : 0;
     s.panner.pan.value = t.pan;
   }
+  // compensation de latence : toutes les pistes restent synchrones
+  const own = p.tracks.map((t) => mixer.strips.get(t.id)!.chain.reduce((sum, e) => sum + e.latency, 0));
+  mixer.latency = Math.max(0, ...own);
+  p.tracks.forEach((t, i) => { mixer.strips.get(t.id)!.align.delayTime.value = mixer.latency - own[i]; });
 }
 
 export interface Playing { stop(at: number): void }

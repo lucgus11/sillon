@@ -1,7 +1,7 @@
 /** Moteur temps réel : transport, métronome, boucle, notes jouées en direct. */
 import { beatsToSec, secToBeats } from '../model/project';
 import type { Project, Track } from '../model/types';
-import { createMixer, playNote, scheduleRange, syncMixer, type Mixer, type Playing } from './graph';
+import { createMixer, playNote, prepareEffects, scheduleRange, syncMixer, type Mixer, type Playing } from './graph';
 import type { Voice } from './instruments';
 
 interface Segment { time: number; beat: number }
@@ -12,6 +12,7 @@ export class Engine {
   buffers = new Map<string, AudioBuffer>();
   playing = false;
   metronome = false;
+  effectsReady: Promise<void> = Promise.resolve();
   private project!: Project;
   private segments: Segment[] = [];
   private nextBeat = 0;
@@ -28,6 +29,9 @@ export class Engine {
       this.ctx = new AudioContext({ latencyHint: 'interactive' });
       this.mixer = createMixer(this.ctx);
       if (this.project) syncMixer(this.ctx, this.mixer, this.project);
+      this.effectsReady = prepareEffects(this.ctx)
+        .then(() => { if (this.project) syncMixer(this.ctx, this.mixer, this.project); })
+        .catch((e) => console.error('Effets indisponibles', e));
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
     return this.ctx;
@@ -109,11 +113,11 @@ export class Engine {
   private click(at: number, accent: boolean) {
     const o = new OscillatorNode(this.ctx, { frequency: accent ? 1600 : 1100 });
     const g = new GainNode(this.ctx, { gain: 0 });
-    g.gain.setValueAtTime(0.25, at);
-    g.gain.exponentialRampToValueAtTime(0.001, at + 0.05);
+    g.gain.setValueAtTime(0.25, at + this.mixer.latency);
+    g.gain.exponentialRampToValueAtTime(0.001, at + this.mixer.latency + 0.05);
     // hors du bus master : jamais présent dans l'export
     o.connect(g).connect(this.ctx.destination);
-    o.start(at); o.stop(at + 0.06);
+    o.start(at + this.mixer.latency); o.stop(at + this.mixer.latency + 0.06);
     this.active.push({ stop: (t) => o.stop(t) });
   }
 
