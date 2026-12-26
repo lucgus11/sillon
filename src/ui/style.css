@@ -59,7 +59,7 @@ input[type=range] { accent-color:var(--accent); min-width:0; }
 .strip { flex:none; width:240px; background:var(--raise); border-radius:8px; border-top:3px solid var(--accent); padding:8px; display:flex; flex-direction:column; gap:4px; }
 .meter { height:6px; background:var(--bg); border-radius:3px; overflow:hidden; } .meter div { height:100%; background:linear-gradient(90deg,#7bd88f,#ffd166); }
 fieldset { min-width:0; border:1px solid var(--line); border-radius:6px; margin:0 0 6px; padding:6px; } legend { display:flex; gap:8px; align-items:center; } legend button { min-height:24px; padding:0 6px; }
-.effects select { width:100%; }
+.effects > select { width:100%; margin-bottom:4px; } .field select { flex:1; min-width:0; } .field input[type=range] { width:40px; }
 .settings { max-width:520px; }
 
 .editor,.keyboard { flex:1; min-height:0; display:flex; flex-direction:column; }

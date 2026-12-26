@@ -33,7 +33,8 @@ export function setSettings(patch: Partial<Settings>) {
   emit();
 }
 
-const outputLatency = () => engine.ctx.outputLatency || engine.ctx.baseLatency || 0;
+// ce qu'on entend est retardé par la sortie audio et par les effets
+const outputLatency = () => (engine.ctx.outputLatency || engine.ctx.baseLatency || 0) + engine.mixer.latency;
 const beatNow = (t: Take) => {
   const p = store.get().project!;
   return t.from + secToBeats(engine.ctx.currentTime - t.startTime - outputLatency(), p.bpm);
@@ -46,6 +47,7 @@ export async function startRecording(track: Track) {
   busy = true;
   try {
     const ctx = engine.init();
+    await engine.effectsReady;
     let recorder: Recorder | undefined;
     if (track.kind === 'audio') {
       const strip = engine.mixer.strips.get(track.id);

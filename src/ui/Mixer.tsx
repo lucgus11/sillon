@@ -1,6 +1,7 @@
 import { engine } from '../audio/engine';
+import { createEffect, PRESETS } from '../extensions/presets';
 import { effects } from '../extensions/registry';
-import { uid, updateTrack } from '../model/project';
+import { updateTrack } from '../model/project';
 import type { EffectInstance, Project, Track } from '../model/types';
 import { useFrame } from './hooks';
 import { store } from './store';
@@ -36,6 +37,16 @@ function Effects({ track: t }: { track: Track }) {
   const setFx = (fn: (e: EffectInstance[]) => EffectInstance[]) => (p: Project) => updateTrack(p, t.id, (tr) => ({ ...tr, effects: fn(tr.effects) }));
   return (
     <div className="effects">
+      {t.kind === 'audio' && (
+        <select value="" aria-label="Préréglage voix" onChange={(ev) => {
+          const preset = PRESETS[+ev.target.value];
+          if (t.effects.length && !confirm('Remplacer les effets de cette piste ?')) return;
+          store.commit(setFx(() => preset.chain.map(([type, values]) => createEffect(type, values))));
+        }}>
+          <option value="" disabled>Préréglages voix…</option>
+          {PRESETS.map((x, i) => <option key={x.name} value={i}>{x.name}</option>)}
+        </select>
+      )}
       {t.effects.map((e) => {
         const plugin = effects.get(e.type);
         if (!plugin) return null;
@@ -46,16 +57,24 @@ function Effects({ track: t }: { track: Track }) {
                 onChange={() => store.commit(setFx((l) => l.map((x) => (x.id === e.id ? { ...x, enabled: !x.enabled } : x))))} /> {plugin.name}</label>
               <button onClick={() => store.commit(setFx((l) => l.filter((x) => x.id !== e.id)))} aria-label="Retirer">✕</button>
             </legend>
-            {plugin.params.map((par) => (
-              <Fader key={par.id} label={par.label} value={e.params[par.id]} min={par.min} max={par.max} step={par.step} text={`${e.params[par.id]} ${par.unit ?? ''}`}
-                set={(p, v) => setFx((l) => l.map((x) => (x.id === e.id ? { ...x, params: { ...x.params, [par.id]: v } } : x)))(p)} />
-            ))}
+            {plugin.params.map((par) => {
+              const set = (p: Project, v: number) => setFx((l) => l.map((x) => (x.id === e.id ? { ...x, params: { ...x.params, [par.id]: v } } : x)))(p);
+              return par.options ? (
+                <label className="field" key={par.id}>{par.label}
+                  <select value={e.params[par.id]} onChange={(ev) => store.commit((p) => set(p, +ev.target.value))}>
+                    {par.options.map((o, i) => <option key={o} value={i}>{o}</option>)}
+                  </select>
+                </label>
+              ) : (
+                <Fader key={par.id} label={par.label} value={e.params[par.id]} min={par.min} max={par.max} step={par.step} text={`${e.params[par.id]} ${par.unit ?? ''}`} set={set} />
+              );
+            })}
           </fieldset>
         );
       })}
       <select value="" aria-label="Ajouter un effet" onChange={(ev) => {
-        const plugin = effects.get(ev.target.value)!;
-        store.commit(setFx((l) => [...l, { id: uid(), type: plugin.id, enabled: true, params: Object.fromEntries(plugin.params.map((x) => [x.id, x.default])) }]));
+        const type = ev.target.value;
+        store.commit(setFx((l) => [...l, createEffect(type)]));
       }}>
         <option value="" disabled>+ Effet</option>
         {[...effects.values()].map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
