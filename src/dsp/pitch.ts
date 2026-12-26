@@ -23,9 +23,11 @@ export function nearestNote(note: number, key: number, scale: number): number {
 }
 
 /** YIN : renvoie la période en échantillons, ou 0 si le son n'est pas « voisé ». */
-export function detectPeriod(x: Float32Array, sampleRate: number, diff: Float32Array = new Float32Array(x.length >> 1)): number {
+export function detectPeriod(
+  x: Float32Array, sampleRate: number, diff: Float32Array = new Float32Array(x.length >> 1), minHz = MIN_HZ,
+): number {
   const min = Math.floor(sampleRate / MAX_HZ);
-  const max = Math.min(Math.ceil(sampleRate / MIN_HZ) + 1, x.length >> 1);
+  const max = Math.min(Math.ceil(sampleRate / minHz) + 1, x.length >> 1);
   const w = x.length - max;
   let energy = 0;
   for (let i = 0; i < w; i++) energy += x[i] * x[i];
