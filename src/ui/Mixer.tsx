@@ -1,9 +1,10 @@
 import { engine } from '../audio/engine';
-import { createEffect, PRESETS } from '../extensions/presets';
+import { createEffect, PRESET_GROUPS, PRESETS } from '../extensions/presets';
 import { effects } from '../extensions/registry';
 import { updateTrack } from '../model/project';
 import type { EffectInstance, Project, Track } from '../model/types';
 import { useFrame } from './hooks';
+import { toggleLive, useSession } from './session';
 import { store } from './store';
 
 function Meter({ node }: { node: () => AnalyserNode | undefined }) {
@@ -33,18 +34,37 @@ function Fader({ label, value, min, max, step, text, set }: { label: string; val
   );
 }
 
+function LiveButton({ trackId }: { trackId: string }) {
+  const { live } = useSession();
+  const on = live === trackId;
+  return (
+    <>
+    <button className={on ? 'on' : ''} aria-pressed={on} title="Entendre le micro ou l’instrument à travers les effets (casque obligatoire)"
+      onClick={() => void toggleLive(trackId)}>
+      {on ? 'Arrêter l’écoute' : '🎧 Jouer en direct'}
+    </button>
+    {on && <span className="hint">Garde le casque branché, sinon le son siffle (larsen).</span>}
+    </>
+  );
+}
+
 function Effects({ track: t }: { track: Track }) {
   const setFx = (fn: (e: EffectInstance[]) => EffectInstance[]) => (p: Project) => updateTrack(p, t.id, (tr) => ({ ...tr, effects: fn(tr.effects) }));
   return (
     <div className="effects">
+      {t.kind === 'audio' && <LiveButton trackId={t.id} />}
       {t.kind === 'audio' && (
-        <select value="" aria-label="Préréglage voix" onChange={(ev) => {
+        <select value="" aria-label="Préréglage" onChange={(ev) => {
           const preset = PRESETS[+ev.target.value];
           if (t.effects.length && !confirm('Remplacer les effets de cette piste ?')) return;
           store.commit(setFx(() => preset.chain.map(([type, values]) => createEffect(type, values))));
         }}>
-          <option value="" disabled>Préréglages voix…</option>
-          {PRESETS.map((x, i) => <option key={x.name} value={i}>{x.name}</option>)}
+          <option value="" disabled>Préréglages…</option>
+          {PRESET_GROUPS.map((g) => (
+            <optgroup key={g} label={g}>
+              {PRESETS.map((x, i) => ((x.group ?? 'Voix') === g ? <option key={x.name} value={i}>{x.name}</option> : null))}
+            </optgroup>
+          ))}
         </select>
       )}
       {t.effects.map((e) => {

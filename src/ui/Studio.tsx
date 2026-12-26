@@ -11,11 +11,12 @@ import { useFrame } from './hooks';
 import { importFiles } from './importFiles';
 import { Keyboard, useInstrumentInput } from './Keyboard';
 import { Mixer } from './Mixer';
-import { setSettings, startRecording, stopRecording, useSession } from './session';
+import { setSettings, startRecording, stopLive, stopRecording, useSession } from './session';
 import { flush, fail, store } from './store';
 import { Timeline, type Selection } from './Timeline';
+import { Tuner } from './Tuner';
 
-type Tab = 'mixer' | 'editor' | 'keyboard' | 'settings' | '';
+type Tab = 'mixer' | 'editor' | 'keyboard' | 'tuner' | 'settings' | '';
 
 export function Studio({ project: p, saved, canUndo, canRedo }: { project: Project; saved: boolean; canUndo: boolean; canRedo: boolean }) {
   const [sel, setSel] = useState<Selection>({ trackId: p.tracks[0]?.id ?? '', clipId: '' });
@@ -24,7 +25,7 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
   const [snap, setSnap] = useState(1);
   const [metro, setMetro] = useState(engine.metronome);
   const [busy, setBusy] = useState('');
-  const { recording, settings } = useSession();
+  const { recording, settings, live } = useSession();
   const track = p.tracks.find((t) => t.id === sel.trackId) ?? p.tracks[0];
   const clip = track?.clips.find((c) => c.id === sel.clipId);
   const input = useInstrumentInput(track);
@@ -80,7 +81,9 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
     return () => removeEventListener('keydown', onKey);
   });
 
-  useEffect(() => () => { void stopRecording(); engine.pause(); }, []);
+  useEffect(() => () => { void stopRecording(); stopLive(); engine.pause(); }, []);
+  // coupe l'écoute en direct si sa piste disparaît
+  useEffect(() => { if (live && !p.tracks.some((t) => t.id === live)) stopLive(); }, [live, p.tracks]);
 
   const run = async (label: string, job: () => Promise<void>) => {
     setBusy(label);
@@ -180,7 +183,7 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
 
       <section className={`dock ${tab ? '' : 'closed'}`}>
         <nav>
-          {([['mixer', 'Mixeur'], ['editor', 'Éditeur'], ['keyboard', 'Clavier'], ['settings', 'Réglages']] as const).map(([id, label]) => (
+          {([['mixer', 'Mixeur'], ['editor', 'Éditeur'], ['keyboard', 'Clavier'], ['tuner', 'Accordeur'], ['settings', 'Réglages']] as const).map(([id, label]) => (
             <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(tab === id ? '' : id)}>{label}</button>
           ))}
         </nav>
@@ -195,6 +198,7 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
               ? <AudioClipPanel clip={clip} />
               : <p className="panel-pad hint">Sélectionne un clip. Sur une piste instrument ou batterie, « + Clip vide » en crée un.</p>
         )}
+        {tab === 'tuner' && <Tuner />}
         {tab === 'settings' && <SettingsPanel />}
       </section>
     </div>

@@ -92,3 +92,9 @@ fieldset { min-width:0; border:1px solid var(--line); border-radius:6px; margin:
   .topbar input.title { width:110px; }
   .dock { height:46%; }
 }
+
+.tuner { text-align:center; } .tuner .note-name { font-size:56px; font-weight:700; line-height:1.1; }
+.tuner .gauge { position:relative; height:14px; max-width:360px; margin:10px auto; background:var(--raise); border-radius:7px; }
+.tuner .gauge::after { content:''; position:absolute; left:50%; top:-4px; bottom:-4px; width:2px; background:var(--dim); }
+.tuner .needle { position:absolute; top:-3px; width:6px; height:20px; margin-left:-3px; border-radius:3px; background:var(--accent); z-index:1; }
+.tuner .needle.ok { background:#7bd88f; }

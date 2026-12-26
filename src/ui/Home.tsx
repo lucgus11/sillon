@@ -47,6 +47,7 @@ export function Home() {
         ))}
       </ul>
       <p className="hint">Les projets sont enregistrés sur cet appareil. Exporte un fichier .sillon pour les sauvegarder ou les transférer.</p>
+      <p className="hint">Version {__APP_VERSION__}</p>
     </main>
   );
 }

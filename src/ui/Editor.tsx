@@ -64,7 +64,7 @@ export function DrumGrid({ track, clip, beatsPerBar }: { track: Track; clip: Mid
 
 const LOW = 24, HIGH = 96, ROW = 18, BEAT = 64;
 const NAMES = ['Do', 'Do#', 'Ré', 'Ré#', 'Mi', 'Fa', 'Fa#', 'Sol', 'Sol#', 'La', 'La#', 'Si'];
-const noteName = (p: number) => `${NAMES[p % 12]}${Math.floor(p / 12) - 1}`;
+const noteName = (p: number) => `${NAMES[p % 12]}${Math.floor(p / 12) - 2}`;
 
 export function PianoRoll({ track, clip, beatsPerBar }: { track: Track; clip: MidiClip; beatsPerBar: number }) {
   const [grid, setGrid] = useState(0.25);

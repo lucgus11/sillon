@@ -1,7 +1,7 @@
 /** Enregistrement et notes en direct. */
 import { useSyncExternalStore } from 'react';
 import { engine } from '../audio/engine';
-import { Recorder } from '../audio/recorder';
+import { openInput, Recorder } from '../audio/recorder';
 import { encodeWav } from '../audio/wav';
 import { secToBeats, uid, updateTrack } from '../model/project';
 import type { Note, Track } from '../model/types';
@@ -20,9 +20,10 @@ interface Take { trackId: string; from: number; startTime: number; recorder?: Re
 let settings = loadSettings();
 let take: Take | null = null;
 let busy = false;
-let snapshot = { recording: false, settings };
+let live: { trackId: string; stream: MediaStream; source: MediaStreamAudioSourceNode } | null = null;
+let snapshot = { recording: false, settings, live: '' };
 const listeners = new Set<() => void>();
-const emit = () => { snapshot = { recording: !!take, settings }; listeners.forEach((l) => l()); };
+const emit = () => { snapshot = { recording: !!take, settings, live: live?.trackId ?? '' }; listeners.forEach((l) => l()); };
 
 export const useSession = () =>
   useSyncExternalStore((l) => (listeners.add(l), () => void listeners.delete(l)), () => snapshot);
@@ -42,6 +43,35 @@ const beatNow = (t: Take) => {
 
 addEventListener('beforeunload', (e) => { if (take) e.preventDefault(); });
 
+export function stopLive() {
+  if (!live) return;
+  live.source.disconnect();
+  live.stream.getTracks().forEach((t) => t.stop());
+  live = null;
+  emit();
+}
+
+/** Écoute en direct de l'entrée à travers les effets de la piste, sans enregistrer. */
+export async function toggleLive(trackId: string) {
+  const was = live?.trackId;
+  stopLive();
+  if (was === trackId || busy) return;
+  busy = true;
+  try {
+    const ctx = engine.init();
+    await engine.effectsReady;
+    const stream = await openInput(settings.deviceId);
+    const strip = engine.mixer.strips.get(trackId);
+    if (!strip) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const source = ctx.createMediaStreamSource(stream);
+    source.connect(strip.input);
+    live = { trackId, stream, source };
+    emit();
+  } catch (e) {
+    fail(e instanceof DOMException ? new Error("Accès au micro refusé ou appareil introuvable.") : e);
+  } finally { busy = false; }
+}
+
 export async function startRecording(track: Track) {
   if (take || busy) return;
   busy = true;
@@ -51,7 +81,7 @@ export async function startRecording(track: Track) {
     let recorder: Recorder | undefined;
     if (track.kind === 'audio') {
       const strip = engine.mixer.strips.get(track.id);
-      recorder = await Recorder.open(ctx, settings.deviceId, settings.monitor ? strip?.input : undefined);
+      recorder = await Recorder.open(ctx, settings.deviceId, settings.monitor && live?.trackId !== track.id ? strip?.input : undefined);
     }
     const p = store.get().project!;
     const from = engine.position;

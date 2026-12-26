@@ -87,7 +87,7 @@ export function Keyboard({ track, input }: { track: Track; input: ReturnType<typ
               {Object.entries(SYNTHS).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}
             </select></label>
             <button onClick={() => setOctave(Math.max(1, octave - 1))}>Octave −</button>
-            <span>Do{octave}</span>
+            <span>Do{octave - 1}</span>
             <button onClick={() => setOctave(Math.min(7, octave + 1))}>Octave +</button>
           </>
         )}
@@ -98,7 +98,7 @@ export function Keyboard({ track, input }: { track: Track; input: ReturnType<typ
         <div className="pads">{DRUM_LANES.map((l) => key(l.pitch, l.name, 'pad'))}</div>
       ) : (
         <div className="piano">
-          {whites.map((w) => key(w, w % 12 === 0 ? `Do${w / 12 - 1}` : '', 'white'))}
+          {whites.map((w) => key(w, w % 12 === 0 ? `Do${w / 12 - 2}` : '', 'white'))}
           {whites.slice(0, -1).map((w, i) => ([4, 11].includes(w % 12) ? null : key(w + 1, '', 'black', { left: `${((i + 1) / whites.length) * 100}%` })))}
         </div>
       )}
