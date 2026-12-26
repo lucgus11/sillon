@@ -14,6 +14,17 @@ const loaded = new WeakSet<BaseAudioContext>();
 
 export interface Take { channels: Float32Array[]; sampleRate: number; /** instant ctx du 1er échantillon */ startTime: number }
 
+export async function openInput(deviceId: string): Promise<MediaStream> {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Micro indisponible (il faut HTTPS).');
+  return navigator.mediaDevices.getUserMedia({
+    audio: {
+      deviceId: deviceId ? { exact: deviceId } : undefined,
+      // traitements « appel vidéo » désactivés : ils abîment la musique
+      echoCancellation: false, noiseSuppression: false, autoGainControl: false,
+    },
+  });
+}
+
 export class Recorder {
   private blocks: Float32Array[][] = [];
   private firstFrame = -1;
@@ -28,14 +39,7 @@ export class Recorder {
   }
 
   static async open(ctx: AudioContext, deviceId: string, monitorTo?: AudioNode): Promise<Recorder> {
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error('Micro indisponible (il faut HTTPS).');
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        deviceId: deviceId ? { exact: deviceId } : undefined,
-        // traitements « appel vidéo » désactivés : ils abîment la musique
-        echoCancellation: false, noiseSuppression: false, autoGainControl: false,
-      },
-    });
+    const stream = await openInput(deviceId);
     if (!loaded.has(ctx)) {
       const url = URL.createObjectURL(new Blob([WORKLET], { type: 'text/javascript' }));
       await ctx.audioWorklet.addModule(url);
