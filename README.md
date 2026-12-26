@@ -30,9 +30,11 @@ npm run build
 
 Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 
-## Fonctions (étape 1)
+## Fonctions (étapes 1 et 2)
 
-- Pistes voix/audio, instrument et batterie ; volume, panoramique, muet, solo, égaliseur 3 bandes
+- Pistes voix/audio, instrument et batterie ; volume, panoramique, muet, solo
+- Effets : autotune, anti-bruit, filtre, égaliseur 3 bandes, compresseur, delay, réverbe, préréglages voix
+  (non destructifs : la prise d’origine reste intacte)
 - Enregistrement micro / carte son et MIDI, décompte, métronome, réglage de calage
 - Clips : déplacer, rogner, couper, dupliquer, fondus, annuler / rétablir
 - Piano roll, grille de batterie, clavier à l'écran, clavier d'ordinateur, clavier MIDI USB
@@ -57,11 +59,13 @@ Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 - Changer le tempo n'étire pas les clips audio.
 - Les projets vivent dans le navigateur : effacer les données du site les supprime. Exporter des `.sillon`.
 - Les sons sont synthétisés.
+- L’autotune traite une voix seule (pas des accords) et ajoute environ 33 ms de retard, compensé à la lecture
+  et à l’export, mais audible si l’on s’écoute en direct.
 
 ## Feuille de route
 
 1. ~~Base, MIDI, batterie~~
-2. Voix : compresseur, réverbe, delay, correction de justesse
+2. ~~Voix : compresseur, réverbe, delay, correction de justesse~~
 3. Guitare et basse : amplis, pédales
 4. Reste des fonctions d'un studio en ligne (boucles, automation, banques de sons…)
 
