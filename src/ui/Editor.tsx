@@ -3,8 +3,9 @@ import { engine } from '../audio/engine';
 import { DRUM_LANES } from '../audio/drums';
 import { uid, updateClip } from '../model/project';
 import type { AudioClip, MidiClip, Note, Track } from '../model/types';
+import { processClip, type ClipOp } from './clipTools';
 import { drag, snapTo } from './hooks';
-import { store } from './store';
+import { fail, store } from './store';
 
 const change = (clip: MidiClip, fn: (notes: Note[]) => Note[], history = true) => {
   const apply = history ? store.commit : store.live;
@@ -160,7 +161,16 @@ export function PianoRoll({ track, clip, beatsPerBar }: { track: Track; clip: Mi
   );
 }
 
-export function AudioClipPanel({ clip }: { clip: AudioClip }) {
+export function AudioClipPanel({ clip, bpm }: { clip: AudioClip; bpm: number }) {
+  const [busy, setBusy] = useState(false);
+  const run = async (op: ClipOp) => {
+    setBusy(true);
+    try { await processClip(clip, op); } catch (e) { fail(e); } finally { setBusy(false); }
+  };
+  const fit = () => {
+    const original = +(prompt('Tempo d’origine de ce son (BPM) ?') ?? '').replace(',', '.');
+    if (original >= 40 && original <= 240) void run({ type: 'stretch', ratio: original / bpm });
+  };
   const slider = (label: string, key: 'gain' | 'fadeIn' | 'fadeOut', max: number, fmt: (v: number) => string) => (
     <label className="field">{label}
       <input type="range" min={0} max={max} step={0.01} value={clip[key]} onPointerDown={() => store.checkpoint()}
@@ -169,11 +179,21 @@ export function AudioClipPanel({ clip }: { clip: AudioClip }) {
     </label>
   );
   return (
-    <div className="editor panel-pad">
+    <div className="editor panel-pad scroll">
       <h3>{clip.name}</h3>
       {slider('Volume du clip', 'gain', 2, (v) => `${Math.round(v * 100)} %`)}
       {slider('Fondu d’entrée', 'fadeIn', Math.min(5, clip.duration / 2), (v) => `${v.toFixed(2)} s`)}
       {slider('Fondu de sortie', 'fadeOut', Math.min(5, clip.duration / 2), (v) => `${v.toFixed(2)} s`)}
+      <div className="row-tools">
+        <button disabled={busy} onClick={() => void run({ type: 'normalize' })}>Normaliser</button>
+        <button disabled={busy} onClick={() => void run({ type: 'reverse' })}>Inverser</button>
+        <button disabled={busy} onClick={() => void run({ type: 'pitch', semitones: -1 })}>Hauteur −½ ton</button>
+        <button disabled={busy} onClick={() => void run({ type: 'pitch', semitones: 1 })}>Hauteur +½ ton</button>
+        <button disabled={busy} onClick={() => void run({ type: 'stretch', ratio: 1.1 })}>Ralentir 10 %</button>
+        <button disabled={busy} onClick={() => void run({ type: 'stretch', ratio: 1 / 1.1 })}>Accélérer 10 %</button>
+        <button disabled={busy} onClick={fit}>Caler sur le tempo ({bpm})</button>
+        {busy && <span className="hint">Traitement en cours…</span>}
+      </div>
     </div>
   );
 }

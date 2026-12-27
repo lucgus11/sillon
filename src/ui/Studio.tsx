@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { engine } from '../audio/engine';
 import { renderProject } from '../audio/export';
 import { bufferToWav } from '../audio/wav';
@@ -6,17 +6,19 @@ import { exportMidi } from '../midi/midi';
 import { beatsToSec, clipBeats, newTrack, removeClip, splitClip, uid, updateTrack } from '../model/project';
 import type { Clip, Project, TrackKind } from '../model/types';
 import { download, packProject } from '../storage/db';
+import { bounceTrack } from './clipTools';
 import { AudioClipPanel, DrumGrid, PianoRoll } from './Editor';
 import { useFrame } from './hooks';
 import { importFiles } from './importFiles';
 import { Keyboard, useInstrumentInput } from './Keyboard';
 import { Mixer } from './Mixer';
+import { LoopsPanel, LyricsPanel } from './Panels';
 import { setSettings, startRecording, stopLive, stopRecording, useSession } from './session';
 import { flush, fail, store } from './store';
 import { Timeline, type Selection } from './Timeline';
 import { Tuner } from './Tuner';
 
-type Tab = 'mixer' | 'editor' | 'keyboard' | 'tuner' | 'settings' | '';
+type Tab = 'mixer' | 'editor' | 'keyboard' | 'loops' | 'lyrics' | 'tuner' | 'settings' | '';
 
 export function Studio({ project: p, saved, canUndo, canRedo }: { project: Project; saved: boolean; canUndo: boolean; canRedo: boolean }) {
   const [sel, setSel] = useState<Selection>({ trackId: p.tracks[0]?.id ?? '', clipId: '' });
@@ -25,6 +27,8 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
   const [snap, setSnap] = useState(1);
   const [metro, setMetro] = useState(engine.metronome);
   const [busy, setBusy] = useState('');
+  const [automation, setAutomation] = useState(false);
+  const taps = useRef<number[]>([]);
   const { recording, settings, live } = useSession();
   const track = p.tracks.find((t) => t.id === sel.trackId) ?? p.tracks[0];
   const clip = track?.clips.find((c) => c.id === sel.clipId);
@@ -43,6 +47,16 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
     rerender((n) => n + 1);
   };
   const record = () => (recording ? void stopRecording() : track && void startRecording(track));
+
+  const tap = () => {
+    const now = performance.now();
+    if (now - (taps.current.at(-1) ?? 0) > 2000) taps.current = [];
+    taps.current = [...taps.current.slice(-5), now];
+    if (taps.current.length < 3) return;
+    const ms = (now - taps.current[0]) / (taps.current.length - 1);
+    const bpm = Math.max(40, Math.min(240, Math.round(60000 / ms)));
+    store.commit((pr) => ({ ...pr, bpm }));
+  };
 
   const addTrack = (kind: TrackKind) => {
     const t = newTrack(kind, p.tracks.length);
@@ -115,6 +129,7 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
           <Clock project={p} />
         </div>
         <label>BPM <Bpm value={p.bpm} disabled={recording} /></label>
+        <button disabled={recording} title="Touche en rythme pour régler le tempo" onClick={tap}>Tap</button>
         <label>Mesure <select value={p.beatsPerBar} onChange={(e) => store.commit((pr) => ({ ...pr, beatsPerBar: +e.target.value }))}>
           {[2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}/4</option>)}
         </select></label>
@@ -167,23 +182,34 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
               const name = prompt('Nom de la piste', track.name)?.trim();
               if (name) store.commit((pr) => updateTrack(pr, track.id, (t) => ({ ...t, name })));
             }}>Renommer la piste</button>
+            <button disabled={!!busy || !track.clips.length} title="Transforme la piste et ses effets en audio"
+              onClick={() => void run('Gel en cours…', () => bounceTrack(p, track))}>Geler en audio</button>
+            {!!track.automation?.length && (
+              <button onClick={() => store.commit((pr) => updateTrack(pr, track.id, (t) => ({ ...t, automation: [] })))}>Effacer l’automation</button>
+            )}
             <button className="danger" onClick={() => {
               if (p.tracks.length > 1) store.commit((pr) => ({ ...pr, tracks: pr.tracks.filter((t) => t.id !== track.id) }));
             }} disabled={p.tracks.length < 2}>Supprimer la piste</button>
           </>
         )}
         <span className="sep" />
+        <button className={automation ? 'on' : ''} aria-pressed={automation} onClick={() => setAutomation(!automation)}>Automation</button>
+        <button onClick={() => {
+          const beat = Math.round(engine.position);
+          const name = prompt('Nom du repère', 'Refrain')?.trim();
+          if (name) store.commit((pr) => ({ ...pr, markers: [...(pr.markers ?? []), { id: uid(), beat, name }] }));
+        }}>+ Repère</button>
         <label>Zoom <input type="range" min={8} max={160} value={px} onChange={(e) => setPx(+e.target.value)} /></label>
         <label>Aimant <select value={snap} onChange={(e) => setSnap(+e.target.value)}>
           <option value={0}>Libre</option><option value={p.beatsPerBar}>Mesure</option><option value={1}>Temps</option><option value={0.25}>1/16</option>
         </select></label>
       </div>
 
-      <Timeline project={p} selection={sel} select={setSel} edit={() => setTab('editor')} px={px} snap={snap} recording={recording} />
+      <Timeline project={p} selection={sel} select={setSel} edit={() => setTab('editor')} px={px} snap={snap} recording={recording} automation={automation && !recording} />
 
       <section className={`dock ${tab ? '' : 'closed'}`}>
         <nav>
-          {([['mixer', 'Mixeur'], ['editor', 'Éditeur'], ['keyboard', 'Clavier'], ['tuner', 'Accordeur'], ['settings', 'Réglages']] as const).map(([id, label]) => (
+          {([['mixer', 'Mixeur'], ['editor', 'Éditeur'], ['keyboard', 'Clavier'], ['loops', 'Boucles'], ['lyrics', 'Paroles'], ['tuner', 'Accordeur'], ['settings', 'Réglages']] as const).map(([id, label]) => (
             <button key={id} className={tab === id ? 'on' : ''} onClick={() => setTab(tab === id ? '' : id)}>{label}</button>
           ))}
         </nav>
@@ -195,9 +221,11 @@ export function Studio({ project: p, saved, canUndo, canRedo }: { project: Proje
               ? <DrumGrid key={clip.id} track={track} clip={clip} beatsPerBar={p.beatsPerBar} />
               : <PianoRoll key={clip.id} track={track} clip={clip} beatsPerBar={p.beatsPerBar} />
             : clip?.type === 'audio'
-              ? <AudioClipPanel clip={clip} />
+              ? <AudioClipPanel key={clip.id} clip={clip} bpm={p.bpm} />
               : <p className="panel-pad hint">Sélectionne un clip. Sur une piste instrument ou batterie, « + Clip vide » en crée un.</p>
         )}
+        {tab === 'loops' && <LoopsPanel project={p} selection={sel} select={setSel} />}
+        {tab === 'lyrics' && <LyricsPanel project={p} />}
         {tab === 'tuner' && <Tuner />}
         {tab === 'settings' && <SettingsPanel />}
       </section>

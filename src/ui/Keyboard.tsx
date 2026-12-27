@@ -4,6 +4,7 @@ import { SYNTHS } from '../audio/instruments';
 import { updateTrack } from '../model/project';
 import type { Track } from '../model/types';
 import { connectMidi } from '../midi/midi';
+import { loadSample } from './importFiles';
 import { playLive } from './session';
 import { fail, store } from './store';
 
@@ -85,11 +86,21 @@ export function Keyboard({ track, input }: { track: Track; input: ReturnType<typ
           <>
             <label>Son <select value={track.instrument} onChange={(e) => store.commit((p) => updateTrack(p, track.id, (t) => ({ ...t, instrument: e.target.value })))}>
               {Object.entries(SYNTHS).map(([id, s]) => <option key={id} value={id}>{s.name}</option>)}
+              <option value="sampler">Sampler (ton son)</option>
             </select></label>
             <button onClick={() => setOctave(Math.max(1, octave - 1))}>Octave −</button>
             <span>Do{octave - 1}</span>
             <button onClick={() => setOctave(Math.min(7, octave + 1))}>Octave +</button>
           </>
+        )}
+        {track.kind === 'instrument' && track.instrument === 'sampler' && (
+          <label className="btn">{track.sample?.name ?? 'Choisir un son…'}
+            <input type="file" accept="audio/*" hidden onChange={(e) => {
+              const file = e.target.files?.[0];
+              e.target.value = '';
+              if (file) void loadSample(file, track.id);
+            }} />
+          </label>
         )}
         <button onClick={midiConnect}>Connecter un clavier MIDI</button>
         <span className="hint">{devices.join(', ')}</span>

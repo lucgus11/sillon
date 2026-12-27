@@ -98,3 +98,16 @@ fieldset { min-width:0; border:1px solid var(--line); border-radius:6px; margin:
 .tuner .gauge::after { content:''; position:absolute; left:50%; top:-4px; bottom:-4px; width:2px; background:var(--dim); }
 .tuner .needle { position:absolute; top:-3px; width:6px; height:20px; margin-left:-3px; border-radius:3px; background:var(--accent); z-index:1; }
 .tuner .needle.ok { background:#7bd88f; }
+
+.editor.scroll { overflow:auto; display:block; }
+.row-tools { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; align-items:center; }
+.marker { position:absolute; top:1px; z-index:1; min-height:0; height:24px; padding:0 6px; font-size:11px; background:var(--accent); color:#111; border:0; border-radius:3px; white-space:nowrap; }
+.automation { position:absolute; inset:0 auto auto 0; z-index:3; background:#0006; touch-action:pan-x pan-y; cursor:crosshair; }
+.automation polyline { fill:none; stroke:#ffd166; stroke-width:2; pointer-events:none; }
+.automation circle { fill:#ffd166; stroke:#111; cursor:grab; touch-action:none; }
+.loops { flex:1; min-height:0; } .loops h3 { margin:8px 0 4px; font-size:13px; }
+.loop-list { display:grid; grid-template-columns:repeat(auto-fill,minmax(200px,1fr)); gap:6px; }
+.loop-item { display:flex; align-items:center; gap:8px; background:var(--raise); border-radius:8px; padding:4px; } .loop-item span { flex:1; }
+.dock nav { overflow-x:auto; flex:none; } .dock nav button { flex:none; }
+.lyrics { flex:1; resize:none; margin:8px; padding:10px; background:var(--bg); color:var(--text); border:1px solid var(--line); border-radius:8px; font:15px/1.6 system-ui,sans-serif; }
+.loops .field { flex-wrap:wrap; } .loops .field select { flex:none; min-width:90px; }

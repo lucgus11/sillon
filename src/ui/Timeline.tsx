@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { engine } from '../audio/engine';
 import { clipBeats, songBeats, beatsToSec, secToBeats, uid, updateClip, updateTrack } from '../model/project';
-import type { Clip, Project, Track } from '../model/types';
+import type { AutomationPoint, Clip, Project, Track } from '../model/types';
 import { drag, snapTo, useFrame } from './hooks';
 import { importFiles } from './importFiles';
 import { store } from './store';
@@ -9,12 +9,12 @@ import { store } from './store';
 export interface Selection { trackId: string; clipId: string }
 interface Props {
   project: Project; selection: Selection; select(s: Selection): void; edit(): void;
-  px: number; snap: number; recording: boolean;
+  px: number; snap: number; recording: boolean; automation: boolean;
 }
 
 const LANE = 84;
 
-export function Timeline({ project: p, selection, select, edit, px, snap, recording }: Props) {
+export function Timeline({ project: p, selection, select, edit, px, snap, recording, automation }: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const position = useFrame(() => engine.position);
   const total = Math.max(songBeats(p), position, p.loop.end) + p.beatsPerBar * 8;
@@ -113,6 +113,16 @@ export function Timeline({ project: p, selection, select, edit, px, snap, record
           {p.loop.end > p.loop.start && (
             <div className={`loop ${p.loop.enabled ? 'on' : ''}`} style={{ left: p.loop.start * px, width: (p.loop.end - p.loop.start) * px }} />
           )}
+          {p.markers?.map((m) => (
+            <button key={m.id} className="marker" style={{ left: m.beat * px }} title="Toucher : aller au repère. Double-clic : renommer (vide = supprimer)."
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={() => { if (!recording) engine.seek(m.beat); }}
+              onDoubleClick={() => {
+                const name = prompt('Nom du repère (laisser vide pour supprimer)', m.name);
+                if (name === null) return;
+                store.commit((pr) => ({ ...pr, markers: (pr.markers ?? []).flatMap((x) => (x.id !== m.id ? [x] : name.trim() ? [{ ...x, name: name.trim() }] : [])) }));
+              }}>{m.name}</button>
+          ))}
           {Array.from({ length: bars }, (_, i) => (
             <span key={i} style={{ left: i * p.beatsPerBar * px }}>{i + 1}</span>
           ))}
@@ -138,6 +148,7 @@ export function Timeline({ project: p, selection, select, edit, px, snap, record
                   <i className="trim right" onPointerDown={(e) => clipDown(e, t, c, 'right')} />
                 </div>
               ))}
+              {automation && <Automation track={t} px={px} snap={snap} width={width} />}
             </div>
           </div>
         ))}
@@ -191,4 +202,48 @@ function ClipPreview({ clip: c, color, px, bpm }: { clip: Clip; color: string; p
     }
   }, [c, color, width]);
   return <canvas ref={ref} width={width} height={60} />;
+}
+
+const AUTO_MAX = 1.5, PAD = 6;
+const autoY = (v: number) => PAD + (1 - v / AUTO_MAX) * (LANE - 2 * PAD);
+
+/** Courbe de volume : toucher pour créer un point, glisser pour le déplacer, double-clic pour l'enlever. */
+function Automation({ track: t, px, snap, width }: { track: Track; px: number; snap: number; width: number }) {
+  const points = t.automation ?? [];
+  const write = (next: AutomationPoint[]) => store.live((p) => updateTrack(p, t.id, (tr) => ({ ...tr, automation: [...next].sort((a, b) => a.beat - b.beat) })));
+  const at = (e: { clientX: number; clientY: number }, el: Element) => {
+    const r = el.getBoundingClientRect();
+    return {
+      beat: Math.max(0, snapTo((e.clientX - r.left) / px, snap)),
+      value: Math.max(0, Math.min(AUTO_MAX, (1 - (e.clientY - r.top - PAD) / (LANE - 2 * PAD)) * AUTO_MAX)),
+    };
+  };
+  const line = points.length
+    ? [`0,${autoY(points[0].value)}`, ...points.map((pt) => `${pt.beat * px},${autoY(pt.value)}`), `${width},${autoY(points[points.length - 1].value)}`].join(' ')
+    : `0,${autoY(1)} ${width},${autoY(1)}`;
+  return (
+    <svg className="automation" width={width} height={LANE}
+      onClick={(e) => {
+        if ((e.target as Element).tagName === 'circle') return;
+        store.checkpoint();
+        write([...points, at(e, e.currentTarget)]);
+      }}>
+      <polyline points={line} />
+      {points.map((pt, i) => (
+        <circle key={i} cx={pt.beat * px} cy={autoY(pt.value)} r={8}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            const svg = e.currentTarget.ownerSVGElement!;
+            const lo = points[i - 1]?.beat ?? 0, hi = points[i + 1]?.beat ?? Infinity;
+            let started = false;
+            drag(e, (_x, _y, ev) => {
+              if (!started) { store.checkpoint(); started = true; }
+              const next = at(ev, svg);
+              write(points.map((k, j) => (j === i ? { value: next.value, beat: Math.max(lo, Math.min(hi, next.beat)) } : k)));
+            });
+          }}
+          onDoubleClick={() => { store.checkpoint(); write(points.filter((_, j) => j !== i)); }} />
+      ))}
+    </svg>
+  );
 }

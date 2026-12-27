@@ -33,3 +33,14 @@ export async function importFiles(files: File[], trackId: string) {
     } catch (e) { fail(e); }
   }
 }
+
+/** Charge un son dans le sampler d'une piste instrument. */
+export async function loadSample(file: File, trackId: string) {
+  try {
+    const buffer = await engine.decode(file).catch(() => { throw new Error(`Format non reconnu : ${file.name}`); });
+    const id = uid();
+    await saveAsset({ id, projectId: store.get().project!.id, name: file.name, blob: file });
+    engine.buffers.set(id, buffer);
+    store.commit((p) => updateTrack(p, trackId, (t) => ({ ...t, instrument: 'sampler', sample: { assetId: id, name: file.name } })));
+  } catch (e) { fail(e); }
+}

@@ -48,15 +48,16 @@ function LiveButton({ trackId }: { trackId: string }) {
   );
 }
 
-function Effects({ track: t }: { track: Track }) {
-  const setFx = (fn: (e: EffectInstance[]) => EffectInstance[]) => (p: Project) => updateTrack(p, t.id, (tr) => ({ ...tr, effects: fn(tr.effects) }));
+type FxUpdate = (fn: (e: EffectInstance[]) => EffectInstance[]) => (p: Project) => Project;
+
+function Effects({ list, setFx, track: t }: { list: EffectInstance[]; setFx: FxUpdate; track?: Track }) {
   return (
     <div className="effects">
-      {t.kind === 'audio' && <LiveButton trackId={t.id} />}
-      {t.kind === 'audio' && (
+      {t?.kind === 'audio' && <LiveButton trackId={t.id} />}
+      {t?.kind === 'audio' && (
         <select value="" aria-label="Préréglage" onChange={(ev) => {
           const preset = PRESETS[+ev.target.value];
-          if (t.effects.length && !confirm('Remplacer les effets de cette piste ?')) return;
+          if (list.length && !confirm('Remplacer les effets de cette piste ?')) return;
           store.commit(setFx(() => preset.chain.map(([type, values]) => createEffect(type, values))));
         }}>
           <option value="" disabled>Préréglages…</option>
@@ -67,7 +68,7 @@ function Effects({ track: t }: { track: Track }) {
           ))}
         </select>
       )}
-      {t.effects.map((e) => {
+      {list.map((e) => {
         const plugin = effects.get(e.type);
         if (!plugin) return null;
         return (
@@ -97,7 +98,7 @@ function Effects({ track: t }: { track: Track }) {
         store.commit(setFx((l) => [...l, createEffect(type)]));
       }}>
         <option value="" disabled>+ Effet</option>
-        {[...effects.values()].map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        {[...effects.values()].filter((x) => t || !x.latency).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
       </select>
     </div>
   );
@@ -114,7 +115,7 @@ export function Mixer({ project: p }: { project: Project }) {
             set={(pr, v) => updateTrack(pr, t.id, (tr) => ({ ...tr, volume: v }))} />
           <Fader label="Pan" value={t.pan} min={-1} max={1} step={0.05} text={t.pan === 0 ? 'Centre' : `${t.pan < 0 ? 'G' : 'D'} ${Math.round(Math.abs(t.pan) * 100)}`}
             set={(pr, v) => updateTrack(pr, t.id, (tr) => ({ ...tr, pan: v }))} />
-          <Effects track={t} />
+          <Effects track={t} list={t.effects} setFx={(fn) => (pr) => updateTrack(pr, t.id, (tr) => ({ ...tr, effects: fn(tr.effects) }))} />
         </section>
       ))}
       <section className="strip master">
@@ -122,6 +123,7 @@ export function Mixer({ project: p }: { project: Project }) {
         <Meter node={() => engine.mixer?.analyser} />
         <Fader label="Volume" value={p.masterVolume} min={0} max={1.5} step={0.01} text={`${Math.round(p.masterVolume * 100)} %`}
           set={(pr, v) => ({ ...pr, masterVolume: v })} />
+        <Effects list={p.masterEffects ?? []} setFx={(fn) => (pr) => ({ ...pr, masterEffects: fn(pr.masterEffects ?? []) })} />
       </section>
     </div>
   );
