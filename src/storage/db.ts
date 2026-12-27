@@ -29,7 +29,10 @@ export async function deleteProject(id: string) {
 
 /** Fichier .sillon = archive zip (project.json + fichiers audio). */
 export async function packProject(p: Project): Promise<Blob> {
-  const used = new Set(p.tracks.flatMap((t) => t.clips.flatMap((c) => (c.type === 'audio' ? [c.assetId] : []))));
+  const used = new Set(p.tracks.flatMap((t) => [
+    ...t.clips.flatMap((c) => (c.type === 'audio' ? [c.assetId] : [])),
+    ...(t.sample ? [t.sample.assetId] : []),
+  ]));
   const assets = (await getAssets(p.id)).filter((a) => used.has(a.id));
   const files: Zippable = {
     'project.json': strToU8(JSON.stringify({ project: p, assets: assets.map((a) => ({ id: a.id, name: a.name, type: a.blob.type })) })),
@@ -55,7 +58,8 @@ export async function unpackProject(file: Blob): Promise<Project> {
     await saveAsset({ id: ids.get(a.id)!, projectId: project.id, name: a.name, blob: new Blob([data as Uint8Array<ArrayBuffer>], { type: a.type }) });
   }
   project.tracks = project.tracks.map((t) => ({
-    ...t, clips: t.clips.map((c) => (c.type === 'audio' ? { ...c, assetId: ids.get(c.assetId) ?? c.assetId } : c)),
+    ...t, sample: t.sample && { ...t.sample, assetId: ids.get(t.sample.assetId) ?? t.sample.assetId },
+    clips: t.clips.map((c) => (c.type === 'audio' ? { ...c, assetId: ids.get(c.assetId) ?? c.assetId } : c)),
   }));
   await saveProject(project);
   return project;
