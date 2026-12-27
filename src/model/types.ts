@@ -25,6 +25,9 @@ export interface EffectInstance { id: Id; type: string; enabled: boolean; params
 
 export type TrackKind = 'audio' | 'instrument' | 'drums';
 
+export interface AutomationPoint { /** position en temps */ beat: number; /** multiplicateur de volume 0..1.5 */ value: number }
+export interface Marker { id: Id; beat: number; name: string }
+
 export interface Track {
   id: Id;
   name: string;
@@ -37,6 +40,9 @@ export interface Track {
   instrument: string; // identifiant du registre (pistes instrument)
   effects: EffectInstance[];
   clips: Clip[];
+  automation?: AutomationPoint[];
+  /** son du sampler */
+  sample?: { assetId: Id; name: string };
 }
 
 export interface Project {
@@ -50,6 +56,9 @@ export interface Project {
   masterVolume: number;
   loop: { enabled: boolean; start: number; end: number };
   tracks: Track[];
+  masterEffects?: EffectInstance[];
+  markers?: Marker[];
+  lyrics?: string;
 }
 
 /** Fichier audio conservé à part du projet (importé ou enregistré). */
