@@ -30,7 +30,7 @@ npm run build
 
 Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 
-## Fonctions (étapes 1 à 3)
+## Fonctions (étapes 1 à 4)
 
 - Pistes voix/audio, instrument et batterie ; volume, panoramique, muet, solo
 - Effets : autotune, anti-bruit, filtre, égaliseur 3 bandes, compresseur, delay, réverbe, préréglages voix
@@ -42,6 +42,10 @@ Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 - Piano roll, grille de batterie, clavier à l'écran, clavier d'ordinateur, clavier MIDI USB
 - Import audio et MIDI (bouton ou glisser-déposer)
 - Export mixage WAV, pistes séparées, MIDI, fichier projet `.sillon`
+- Boucles originales (batterie, basse, accords, mélodie), transposables et modifiables
+- Automation du volume, repères, paroles / notes, tap tempo, effets sur le mixage général
+- Clips audio : normaliser, inverser, changer la hauteur ou la vitesse, caler sur le tempo
+- Sampler, gel d'une piste en audio
 - Sauvegarde automatique sur l'appareil, fonctionnement hors ligne
 
 ## Commandes
@@ -69,7 +73,10 @@ Le micro, le MIDI et l'installation demandent HTTPS (ou `localhost`).
 1. ~~Base, MIDI, batterie~~
 2. ~~Voix : compresseur, réverbe, delay, correction de justesse~~
 3. ~~Guitare et basse : amplis, pédales~~
-4. Reste des fonctions d'un studio en ligne (boucles, automation, banques de sons…)
+4. ~~Boucles, automation, traitement des clips, sampler~~
+
+Absents : collaboration en ligne, outils automatiques (séparation de pistes, mastering, idées),
+banques de sons enregistrés, looper en direct, vidéo.
 
 ## Ajouter un effet ou un outil automatique
 
