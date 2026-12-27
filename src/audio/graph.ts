@@ -1,15 +1,22 @@
 /** Graphe de mixage et programmation des événements, partagés par la lecture et l'export. */
 import { effects, type EffectNode } from '../extensions/registry';
+import { valueAt } from '../model/automation';
 import { beatsToSec, clipBeats } from '../model/project';
-import type { AudioClip, Project, Track } from '../model/types';
+import type { AudioClip, EffectInstance, Project, Track } from '../model/types';
 import { playDrum } from './drums';
-import { playSynth, type Voice } from './instruments';
+import { playSample, playSynth, type Voice } from './instruments';
 
 export interface Strip {
-  input: GainNode; fader: GainNode; align: DelayNode; panner: StereoPannerNode; analyser: AnalyserNode;
-  chain: { id: string; node: EffectNode; latency: number }[]; chainKey: string;
+  input: GainNode; auto: GainNode; fader: GainNode; align: DelayNode; panner: StereoPannerNode; analyser: AnalyserNode;
+  chain: Chain;
 }
-export interface Mixer { master: GainNode; analyser: AnalyserNode; strips: Map<string, Strip>; /** retard commun dû aux effets, en secondes */ latency: number }
+export interface Mixer {
+  master: GainNode; limiter: DynamicsCompressorNode; analyser: AnalyserNode;
+  strips: Map<string, Strip>; masterChain: Chain;
+  /** retard commun dû aux effets, en secondes */
+  latency: number;
+}
+interface Chain { items: { id: string; node: EffectNode; latency: number }[]; key: string }
 
 const ready = new WeakMap<BaseAudioContext, Set<string>>();
 
@@ -26,7 +33,28 @@ export function createMixer(ctx: BaseAudioContext): Mixer {
   const limiter = new DynamicsCompressorNode(ctx, { threshold: -3, knee: 0, ratio: 20, attack: 0.002, release: 0.12 });
   const analyser = new AnalyserNode(ctx, { fftSize: 512 });
   master.connect(limiter).connect(analyser).connect(ctx.destination);
-  return { master, analyser, strips: new Map(), latency: 0 };
+  return { master, limiter, analyser, strips: new Map(), masterChain: { items: [], key: '' }, latency: 0 };
+}
+
+/** (Re)construit une chaîne d'effets entre `from` et `to` puis applique les réglages. */
+function syncChain(ctx: BaseAudioContext, chain: Chain, list: EffectInstance[], from: AudioNode, to: AudioNode) {
+  const active = list.filter((e) => e.enabled && effects.has(e.type) && (!effects.get(e.type)!.prepare || ready.get(ctx)?.has(e.type)));
+  const key = active.map((e) => e.id).join();
+  if (key !== chain.key) {
+    from.disconnect();
+    chain.items.forEach((e) => { e.node.output.disconnect(); e.node.dispose?.(); });
+    chain.items = active.map((e) => {
+      const plugin = effects.get(e.type)!;
+      return { id: e.id, node: plugin.create(ctx), latency: plugin.latency?.(ctx.sampleRate) ?? 0 };
+    });
+    let tail = from;
+    for (const e of chain.items) { tail.connect(e.node.input); tail = e.node.output; }
+    tail.connect(to);
+    chain.key = key;
+  }
+  chain.items.forEach((e, i) => {
+    for (const [param, value] of Object.entries(active[i].params)) e.node.set(param, value);
+  });
 }
 
 export const audible = (t: Track, anySolo: boolean) => !t.mute && (!anySolo || t.solo);
@@ -36,42 +64,27 @@ export function syncMixer(ctx: BaseAudioContext, mixer: Mixer, p: Project): void
   mixer.master.gain.value = p.masterVolume;
   for (const [id, s] of mixer.strips) {
     if (!p.tracks.some((t) => t.id === id)) {
-      s.input.disconnect(); s.analyser.disconnect(); s.chain.forEach((e) => e.node.dispose?.());
+      s.input.disconnect(); s.analyser.disconnect(); s.chain.items.forEach((e) => e.node.dispose?.());
       mixer.strips.delete(id);
     }
   }
   for (const t of p.tracks) {
     let s = mixer.strips.get(t.id);
     if (!s) {
-      const input = new GainNode(ctx), fader = new GainNode(ctx), panner = new StereoPannerNode(ctx);
+      const input = new GainNode(ctx), auto = new GainNode(ctx), fader = new GainNode(ctx), panner = new StereoPannerNode(ctx);
       const analyser = new AnalyserNode(ctx, { fftSize: 512 });
       const align = new DelayNode(ctx, { maxDelayTime: 1 });
-      fader.connect(align).connect(panner).connect(analyser).connect(mixer.master);
-      s = { input, fader, align, panner, analyser, chain: [], chainKey: '-' };
+      auto.connect(fader).connect(align).connect(panner).connect(analyser).connect(mixer.master);
+      s = { input, auto, fader, align, panner, analyser, chain: { items: [], key: '-' } };
       mixer.strips.set(t.id, s);
     }
-    const active = t.effects.filter((e) => e.enabled && effects.has(e.type) && (!effects.get(e.type)!.prepare || ready.get(ctx)?.has(e.type)));
-    const key = active.map((e) => e.id).join();
-    if (key !== s.chainKey) {
-      s.input.disconnect();
-      s.chain.forEach((e) => { e.node.output.disconnect(); e.node.dispose?.(); });
-      s.chain = active.map((e) => {
-        const plugin = effects.get(e.type)!;
-        return { id: e.id, node: plugin.create(ctx), latency: plugin.latency?.(ctx.sampleRate) ?? 0 };
-      });
-      let tail: AudioNode = s.input;
-      for (const e of s.chain) { tail.connect(e.node.input); tail = e.node.output; }
-      tail.connect(s.fader);
-      s.chainKey = key;
-    }
-    s.chain.forEach((e, i) => {
-      for (const [param, value] of Object.entries(active[i].params)) e.node.set(param, value);
-    });
+    syncChain(ctx, s.chain, t.effects, s.input, s.auto);
     s.fader.gain.value = audible(t, anySolo) ? t.volume : 0;
     s.panner.pan.value = t.pan;
   }
   // compensation de latence : toutes les pistes restent synchrones
-  const own = p.tracks.map((t) => mixer.strips.get(t.id)!.chain.reduce((sum, e) => sum + e.latency, 0));
+  const own = p.tracks.map((t) => mixer.strips.get(t.id)!.chain.items.reduce((sum, e) => sum + e.latency, 0));
+  syncChain(ctx, mixer.masterChain, p.masterEffects ?? [], mixer.master, mixer.limiter);
   mixer.latency = Math.max(0, ...own);
   p.tracks.forEach((t, i) => { mixer.strips.get(t.id)!.align.delayTime.value = mixer.latency - own[i]; });
 }
@@ -99,8 +112,14 @@ function playAudioClip(ctx: BaseAudioContext, out: AudioNode, c: AudioClip, buff
   return { stop: (t) => src.stop(t) };
 }
 
-export const playNote = (ctx: BaseAudioContext, out: AudioNode, t: Track, pitch: number, vel: number, at: number): Voice =>
-  t.kind === 'drums' ? playDrum(ctx, out, pitch, vel, at) : playSynth(ctx, out, t.instrument, pitch, vel, at);
+export function playNote(
+  ctx: BaseAudioContext, out: AudioNode, t: Pick<Track, 'kind' | 'instrument' | 'sample'>, pitch: number, vel: number, at: number,
+  buffers?: Map<string, AudioBuffer>,
+): Voice {
+  if (t.kind === 'drums') return playDrum(ctx, out, pitch, vel, at);
+  const sample = t.instrument === 'sampler' && t.sample ? buffers?.get(t.sample.assetId) : undefined;
+  return sample ? playSample(ctx, out, sample, pitch, vel, at) : playSynth(ctx, out, t.instrument, pitch, vel, at);
+}
 
 /**
  * Programme tout ce qui démarre dans [from, to) (en temps).
@@ -115,6 +134,13 @@ export function scheduleRange(
   for (const t of p.tracks) {
     const strip = mixer.strips.get(t.id);
     if (!strip) continue;
+    if (t.automation?.length && to > from) {
+      const end = Math.min(to, limit);
+      const g = strip.auto.gain;
+      g.setValueAtTime(valueAt(t.automation, from), timeOf(from));
+      for (const pt of t.automation) if (pt.beat > from && pt.beat < end) g.linearRampToValueAtTime(pt.value, timeOf(pt.beat));
+      g.linearRampToValueAtTime(valueAt(t.automation, end), timeOf(end) - 0.0005);
+    }
     for (const c of t.clips) {
       const end = c.start + clipBeats(c, p.bpm);
       if (end <= from || c.start >= to) continue;
@@ -132,7 +158,7 @@ export function scheduleRange(
           const held = isStart && s < from && e > from && t.kind !== 'drums';
           if (s < from && !held) continue;
           const begin = Math.max(s, from);
-          const voice = playNote(ctx, strip.input, t, n.pitch, n.velocity, timeOf(begin));
+          const voice = playNote(ctx, strip.input, t, n.pitch, n.velocity, timeOf(begin), buffers);
           voice.release(timeOf(e));
           out.push(voice);
         }

@@ -4,19 +4,24 @@ import type { Project } from '../model/types';
 import { createMixer, prepareEffects, scheduleRange, syncMixer } from './graph';
 
 /** Rendu hors ligne du morceau entier, ou d'une seule piste (stem). */
-export async function renderProject(p: Project, buffers: Map<string, AudioBuffer>, onlyTrack?: string): Promise<AudioBuffer> {
+export async function renderProject(p: Project, buffers: Map<string, AudioBuffer>, onlyTrack?: string, bare = false): Promise<AudioBuffer> {
   const beats = songBeats(p);
   if (beats <= 0) throw new Error('Le morceau est vide.');
   const rate = 48000;
+  // piste seule : sans le traitement général. `bare` (gel) : sans volume, pan ni automation, repris par la nouvelle piste
+  const project: Project = onlyTrack
+    ? {
+      ...p, masterEffects: [], masterVolume: bare ? 1 : p.masterVolume,
+      tracks: p.tracks.filter((t) => t.id === onlyTrack)
+        .map((t) => ({ ...t, mute: false, solo: false, ...(bare ? { volume: 1, pan: 0, automation: [] } : {}) })),
+    }
+    : p;
   // traîne des notes, de la réverbe et de l'écho
-  const tail = Math.max(1.5, ...p.tracks.flatMap((t) => t.effects.filter((e) => e.enabled).map((e) => effects.get(e.type)?.tail ?? 0)));
+  const tail = Math.max(1.5, ...[...project.tracks.flatMap((t) => t.effects), ...(project.masterEffects ?? [])].filter((e) => e.enabled).map((e) => effects.get(e.type)?.tail ?? 0));
   const seconds = beatsToSec(beats, p.bpm) + tail;
   const ctx = new OfflineAudioContext(2, Math.ceil((seconds + 0.2) * rate), rate);
   await prepareEffects(ctx);
   const mixer = createMixer(ctx);
-  const project = onlyTrack
-    ? { ...p, tracks: p.tracks.filter((t) => t.id === onlyTrack).map((t) => ({ ...t, mute: false, solo: false })) }
-    : p;
   syncMixer(ctx, mixer, project);
   const anySolo = project.tracks.some((t) => t.solo);
   const playable = { ...project, tracks: project.tracks.filter((t) => !t.mute && (!anySolo || t.solo)) };

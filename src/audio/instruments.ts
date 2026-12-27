@@ -50,3 +50,16 @@ export function playSynth(ctx: BaseAudioContext, out: AudioNode, instrument: str
     stop(t) { amp.gain.cancelScheduledValues(t); amp.gain.setTargetAtTime(0, t, 0.01); stop(t + 0.08); },
   };
 }
+
+/** Sampler : rejoue un son plus ou moins vite selon la note. Do3 (60) = son d'origine. */
+export function playSample(ctx: BaseAudioContext, out: AudioNode, buffer: AudioBuffer, pitch: number, velocity: number, at: number): Voice {
+  const src = new AudioBufferSourceNode(ctx, { buffer, playbackRate: 2 ** ((pitch - 60) / 12) });
+  const amp = new GainNode(ctx, { gain: 0.25 + 0.75 * velocity });
+  src.connect(amp).connect(out);
+  src.start(at);
+  src.onended = () => amp.disconnect();
+  return {
+    release(t) { amp.gain.setTargetAtTime(0, Math.max(t, at), 0.03); src.stop(Math.max(t, at) + 0.2); },
+    stop(t) { amp.gain.setTargetAtTime(0, t, 0.01); src.stop(t + 0.08); },
+  };
+}

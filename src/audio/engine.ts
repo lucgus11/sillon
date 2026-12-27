@@ -40,7 +40,7 @@ export class Engine {
   setProject(p: Project) {
     const timingChanged = this.project && this.playing && (p.bpm !== this.project.bpm || p.tracks.some((t) => {
       const old = this.project.tracks.find((o) => o.id === t.id);
-      return !old || old.clips !== t.clips;
+      return !old || old.clips !== t.clips || old.automation !== t.automation;
     }));
     const at = this.position;
     this.project = p;
@@ -127,6 +127,7 @@ export class Engine {
     const now = this.ctx.currentTime;
     this.active.forEach((a) => { try { a.stop(now); } catch { /* déjà terminé */ } });
     this.active = [];
+    for (const s of this.mixer.strips.values()) { s.auto.gain.cancelScheduledValues(0); s.auto.gain.value = 1; }
     this.playing = false;
   }
 
@@ -137,7 +138,7 @@ export class Engine {
     const strip = this.mixer.strips.get(track.id);
     if (!strip) return;
     this.noteOff(track, pitch);
-    this.live.set(`${track.id}:${pitch}`, playNote(this.ctx, strip.input, track, pitch, velocity, this.ctx.currentTime));
+    this.live.set(`${track.id}:${pitch}`, playNote(this.ctx, strip.input, track, pitch, velocity, this.ctx.currentTime, this.buffers));
   }
 
   noteOff(track: Track, pitch: number) {
